@@ -1,0 +1,409 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ifcchecker.com/ifcc/1.0/ifcc.schema.json",
+  "title": "The list of contents of an .ifcc file",
+  "description": "ifcc.json in the root of the archive. SPEC.md, section 3.",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "savedAt",
+    "savedWith",
+    "project",
+    "models",
+    "tests",
+    "results",
+    "topics",
+    "documents",
+    "files"
+  ],
+  "properties": {
+    "format": {
+      "const": "ifcc"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^1\\.\\d+$"
+    },
+    "savedAt": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$",
+      "description": "UTC."
+    },
+    "savedWith": {
+      "$ref": "#/$defs/program"
+    },
+    "project": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "description": {
+          "type": "string"
+        },
+        "stage": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Where the live project is, over https."
+        }
+      }
+    },
+    "models": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "bytes",
+          "sha256"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/id"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "The IFC file's name as the person knows it."
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "Of the unpacked file, in lower case hex."
+          },
+          "discipline": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "revision": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "schema": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "path": {
+            "$ref": "#/$defs/path",
+            "description": "Missing when the model does not travel in the file."
+          }
+        }
+      }
+    },
+    "tests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "path"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/id"
+          },
+          "kind": {
+            "enum": [
+              "ids",
+              "clash"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "path": {
+            "$ref": "#/$defs/path"
+          },
+          "version": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      }
+    },
+    "results": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/result"
+      }
+    },
+    "topics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "kind",
+          "path"
+        ],
+        "properties": {
+          "kind": {
+            "const": "bcf"
+          },
+          "path": {
+            "$ref": "#/$defs/path"
+          },
+          "version": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "documents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "title",
+          "path"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "path": {
+            "$ref": "#/$defs/path"
+          }
+        }
+      }
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "path",
+          "bytes",
+          "sha256"
+        ],
+        "properties": {
+          "path": {
+            "$ref": "#/$defs/path"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "Of the unpacked file, in lower case hex."
+          }
+        }
+      },
+      "description": "Every entry but mimetype and ifcc.json."
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "maxLength": 240,
+      "pattern": "^[A-Za-z0-9_-](?:[A-Za-z0-9._-]*[A-Za-z0-9_-])?$"
+    },
+    "path": {
+      "type": "string",
+      "maxLength": 240,
+      "pattern": "^[A-Za-z0-9_-](?:[A-Za-z0-9._-]*[A-Za-z0-9_-])?(?:/[A-Za-z0-9_-](?:[A-Za-z0-9._-]*[A-Za-z0-9_-])?)*$",
+      "description": "An entry's name in the archive."
+    },
+    "program": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      }
+    },
+    "idsSummary": {
+      "type": "object",
+      "required": [
+        "elements",
+        "passed",
+        "failed",
+        "untested"
+      ],
+      "properties": {
+        "elements": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "passed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "untested": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unknown": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "withMarks": {
+          "type": "object",
+          "required": [
+            "passed",
+            "failed",
+            "untested"
+          ],
+          "properties": {
+            "passed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "failed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "untested": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "unknown": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "description": "The same elements with the people's marks counted in, when there are marks."
+        }
+      },
+      "description": "passed + failed + untested + unknown is elements. Untested is never a pass."
+    },
+    "clashSummary": {
+      "type": "object",
+      "required": [
+        "clashes",
+        "issues"
+      ],
+      "properties": {
+        "clashes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "issues": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "leftOut": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "What the check found and its own rules left out, which is not in the file."
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "test",
+        "models",
+        "summary",
+        "path"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "kind": {
+          "enum": [
+            "ids",
+            "clash"
+          ]
+        },
+        "test": {
+          "$ref": "#/$defs/id"
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "checkedAt": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$",
+          "description": "UTC."
+        },
+        "checkedWith": {
+          "$ref": "#/$defs/program"
+        },
+        "withEdits": {
+          "const": true,
+          "description": "The check read the corrected values of values/edits.json."
+        },
+        "path": {
+          "$ref": "#/$defs/path"
+        }
+      },
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "ids"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "summary": {
+            "$ref": "#/$defs/idsSummary"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "summary": {
+            "$ref": "#/$defs/clashSummary"
+          }
+        }
+      }
+    }
+  }
+}

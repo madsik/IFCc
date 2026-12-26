@@ -1,0 +1,22 @@
+{
+  "name": "ifcc",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "license": "Apache-2.0",
+  "description": "The .ifcc file format: one open file for a whole federated, checked building project. Its description, schemas, reader and writer, with no dependency.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "ajv": "8.17.1",
+    "typescript": "~6.0.3",
+    "vitest": "^5.0.3"
+  }
+}

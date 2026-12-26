@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ifcchecker.com/ifcc/1.0/edits.schema.json",
+  "title": "Corrected values in an .ifcc file",
+  "description": "values/edits.json. SPEC.md, section 6.",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "edits"
+  ],
+  "properties": {
+    "format": {
+      "const": "ifcc-edits"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^1\\.\\d+$"
+    },
+    "edits": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "model",
+          "globalId",
+          "set",
+          "property",
+          "before",
+          "after"
+        ],
+        "properties": {
+          "model": {
+            "$ref": "#/$defs/id"
+          },
+          "globalId": {
+            "type": "string",
+            "pattern": "^\\S{1,64}$",
+            "description": "The element's GlobalId, the same as in its IFC file and in BCF."
+          },
+          "set": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "property": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "before": {
+            "type": [
+              "string",
+              "number",
+              "boolean",
+              "null"
+            ],
+            "description": "null: no value there."
+          },
+          "after": {
+            "type": [
+              "string",
+              "number",
+              "boolean",
+              "null"
+            ],
+            "description": "null: no value there."
+          },
+          "by": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "at": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$",
+            "description": "UTC."
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "maxLength": 240,
+      "pattern": "^[A-Za-z0-9_-](?:[A-Za-z0-9._-]*[A-Za-z0-9_-])?$"
+    }
+  }
+}

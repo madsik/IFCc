@@ -1,0 +1,662 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ifcchecker.com/ifcc/1.0/results.schema.json",
+  "title": "Results of a check in an .ifcc file",
+  "description": "A file of the folder results/. SPEC.md, sections 4 and 5.",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "kind"
+  ],
+  "properties": {
+    "format": {
+      "const": "ifcc-results"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^1\\.\\d+$"
+    },
+    "kind": {
+      "enum": [
+        "ids",
+        "clash"
+      ]
+    }
+  },
+  "if": {
+    "properties": {
+      "kind": {
+        "const": "ids"
+      }
+    }
+  },
+  "then": {
+    "$ref": "#/$defs/ids"
+  },
+  "else": {
+    "$ref": "#/$defs/clash"
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "maxLength": 240,
+      "pattern": "^[A-Za-z0-9_-](?:[A-Za-z0-9._-]*[A-Za-z0-9_-])?$"
+    },
+    "idsSummary": {
+      "type": "object",
+      "required": [
+        "elements",
+        "passed",
+        "failed",
+        "untested"
+      ],
+      "properties": {
+        "elements": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "passed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "untested": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unknown": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "withMarks": {
+          "type": "object",
+          "required": [
+            "passed",
+            "failed",
+            "untested"
+          ],
+          "properties": {
+            "passed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "failed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "untested": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "unknown": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "description": "The same elements with the people's marks counted in, when there are marks."
+        }
+      },
+      "description": "passed + failed + untested + unknown is elements. Untested is never a pass."
+    },
+    "clashSummary": {
+      "type": "object",
+      "required": [
+        "clashes",
+        "issues"
+      ],
+      "properties": {
+        "clashes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "issues": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "leftOut": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "What the check found and its own rules left out, which is not in the file."
+        }
+      }
+    },
+    "failure": {
+      "type": "object",
+      "required": [
+        "specification",
+        "reason"
+      ],
+      "properties": {
+        "specification": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reason": {
+          "enum": [
+            "missing",
+            "empty",
+            "wrong-value",
+            "wrong-type",
+            "not-allowed",
+            "other"
+          ]
+        },
+        "requirement": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Missing when the element should not be there at all."
+        },
+        "value": {
+          "description": "What the model holds.",
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "The SI unit of a measure."
+        }
+      }
+    },
+    "side": {
+      "type": "object",
+      "required": [
+        "model",
+        "class"
+      ],
+      "properties": {
+        "model": {
+          "$ref": "#/$defs/id"
+        },
+        "globalId": {
+          "type": "string",
+          "pattern": "^\\S{1,64}$",
+          "description": "The element's GlobalId, the same as in its IFC file and in BCF."
+        },
+        "class": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "name": {
+          "type": "string"
+        },
+        "storey": {
+          "type": "string"
+        },
+        "stepId": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Its number in the IFC file, #123 as 123: where the GlobalId is missing or not its own."
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "globalId"
+          ]
+        },
+        {
+          "required": [
+            "stepId"
+          ]
+        }
+      ]
+    },
+    "point": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "x, y, z in metres in the coordinate system the models share, z up."
+    },
+    "ids": {
+      "type": "object",
+      "required": [
+        "test",
+        "model",
+        "summary",
+        "specifications",
+        "elements"
+      ],
+      "properties": {
+        "test": {
+          "$ref": "#/$defs/id"
+        },
+        "model": {
+          "$ref": "#/$defs/id"
+        },
+        "summary": {
+          "$ref": "#/$defs/idsSummary"
+        },
+        "specifications": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "status",
+              "applicable",
+              "passed",
+              "failed",
+              "requirements"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Its place in the test, from 1."
+              },
+              "name": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "pass",
+                  "fail",
+                  "not-applicable",
+                  "unknown"
+                ]
+              },
+              "applicable": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "passed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "failed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "requirements": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "kind",
+                    "name",
+                    "use"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "kind": {
+                      "enum": [
+                        "property",
+                        "attribute",
+                        "entity",
+                        "classification",
+                        "material",
+                        "part-of"
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "use": {
+                      "enum": [
+                        "required",
+                        "optional",
+                        "prohibited"
+                      ]
+                    },
+                    "group": {
+                      "type": "string",
+                      "description": "The property set, for a property."
+                    },
+                    "allowed": {
+                      "type": "object",
+                      "description": "What a value must be, as the IDS file says it. The IDS file is what counts.",
+                      "properties": {
+                        "values": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "pattern": {
+                          "type": "string",
+                          "description": "An XML Schema pattern."
+                        },
+                        "min": {
+                          "type": "number"
+                        },
+                        "max": {
+                          "type": "number"
+                        },
+                        "above": {
+                          "type": "number",
+                          "description": "More than this, never this."
+                        },
+                        "below": {
+                          "type": "number",
+                          "description": "Less than this, never this."
+                        },
+                        "length": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "minLength": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "maxLength": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    "dataType": {
+                      "type": "string",
+                      "maxLength": 200,
+                      "description": "The IFC data type asked for, such as IFCLABEL."
+                    }
+                  }
+                }
+              },
+              "identifier": {
+                "type": "string"
+              },
+              "severity": {
+                "const": "warning",
+                "description": "It only warns: what it finds is in warnings and changes no status."
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "elements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "class",
+              "status"
+            ],
+            "properties": {
+              "globalId": {
+                "type": "string",
+                "pattern": "^\\S{1,64}$",
+                "description": "The element's GlobalId, the same as in its IFC file and in BCF."
+              },
+              "class": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "status": {
+                "enum": [
+                  "pass",
+                  "fail",
+                  "untested",
+                  "unknown"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "storey": {
+                "type": "string"
+              },
+              "passed": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "description": "The specifications it met."
+              },
+              "failed": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/failure"
+                },
+                "description": "What it did not meet, one for each requirement."
+              },
+              "unknown": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "description": "The specifications without an answer."
+              },
+              "stepId": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Its number in the IFC file, #123 as 123: where the GlobalId is missing or not its own."
+              },
+              "outside": {
+                "const": true,
+                "description": "Not one of the model's elements, though a test reads it (a type, a storey, the project): in no count."
+              },
+              "warnings": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/failure"
+                },
+                "description": "What it did not meet of specifications that only warn."
+              }
+            },
+            "anyOf": [
+              {
+                "required": [
+                  "globalId"
+                ]
+              },
+              {
+                "required": [
+                  "stepId"
+                ]
+              }
+            ]
+          }
+        },
+        "marks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "globalId",
+              "kind",
+              "name",
+              "mark"
+            ],
+            "properties": {
+              "globalId": {
+                "type": "string",
+                "pattern": "^\\S{1,64}$",
+                "description": "The element's GlobalId, the same as in its IFC file and in BCF."
+              },
+              "name": {
+                "type": "string"
+              },
+              "mark": {
+                "enum": [
+                  "issue",
+                  "not-an-issue"
+                ]
+              },
+              "group": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              },
+              "by": {
+                "type": "string",
+                "maxLength": 1000
+              },
+              "at": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$",
+                "description": "UTC."
+              },
+              "kind": {
+                "enum": [
+                  "property",
+                  "attribute",
+                  "entity",
+                  "classification",
+                  "material",
+                  "part-of",
+                  "element"
+                ],
+                "description": "What the mark is on: a requirement's kind, or the element itself."
+              }
+            }
+          },
+          "description": "A person's own word on a result. It changes no status."
+        }
+      }
+    },
+    "clash": {
+      "type": "object",
+      "required": [
+        "test",
+        "models",
+        "summary",
+        "clashes",
+        "issues"
+      ],
+      "properties": {
+        "test": {
+          "$ref": "#/$defs/id"
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "summary": {
+          "$ref": "#/$defs/clashSummary"
+        },
+        "clashes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "type",
+              "a",
+              "b",
+              "distance"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "type": {
+                "enum": [
+                  "hard",
+                  "clearance",
+                  "duplicate"
+                ]
+              },
+              "a": {
+                "$ref": "#/$defs/side"
+              },
+              "b": {
+                "$ref": "#/$defs/side"
+              },
+              "distance": {
+                "type": "number",
+                "description": "Metres: below 0 an overlap, above 0 a gap."
+              },
+              "point": {
+                "$ref": "#/$defs/point"
+              }
+            }
+          }
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "type",
+              "priority",
+              "status",
+              "clashes"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "type": {
+                "enum": [
+                  "hard",
+                  "clearance",
+                  "duplicate"
+                ]
+              },
+              "priority": {
+                "enum": [
+                  "critical",
+                  "major",
+                  "normal",
+                  "minor"
+                ]
+              },
+              "status": {
+                "enum": [
+                  "open",
+                  "in-progress",
+                  "on-hold",
+                  "closed",
+                  "not-an-issue"
+                ]
+              },
+              "clashes": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "point": {
+                "$ref": "#/$defs/point"
+              },
+              "topic": {
+                "type": "string",
+                "maxLength": 200,
+                "description": "The GUID of its BCF topic."
+              },
+              "note": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

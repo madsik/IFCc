@@ -1,0 +1,298 @@
+/**
+ * The archive itself (SPEC.md 1), read and written over Blobs with the web's own streams, so a model of a gigabyte is never held whole
+ * in memory and no library is needed. Reading goes by the central directory, as every zip tool does; writing gives each local header its
+ * CRC and both sizes, and ZIP64 only where a number asks for it. APPNOTE 6.3.10.
+ */
+import { IfccError } from './errors';
+import { isSafePath } from './names';
+
+const LOCAL = 0x04034b50;
+const CENTRAL = 0x02014b50;
+const END = 0x06054b50;
+const END64 = 0x06064b50;
+const LOCATOR64 = 0x07064b50;
+const FULL32 = 0xffffffff;
+const FULL16 = 0xffff;
+/** The end record with the longest comment a zip may have. */
+const TAIL = 22 + FULL16;
+/** Far more entries than a project has. */
+const MAX_ENTRIES = 100_000;
+/** The central directory is read whole; at this size it would hold about a million entries. */
+const MAX_DIRECTORY = 64_000_000;
+
+const TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+/** CRC-32 of the bytes after those `previous` covers. */
+export function crc32(bytes: Uint8Array, previous = 0): number {
+  let crc = ~previous >>> 0;
+  for (let i = 0; i < bytes.length; i++) crc = (TABLE[(crc ^ (bytes[i] as number)) & 0xff] as number) ^ (crc >>> 8);
+  return ~crc >>> 0;
+}
+
+type Bytes = Uint8Array<ArrayBuffer>;
+const viewOf = async (blob: Blob): Promise<DataView> => new DataView(await blob.arrayBuffer());
+
+// ------------------------------------------------------------------------------------------------- reading
+
+export interface ZipEntry {
+  path: string;
+  /** Unpacked, as the archive states it; reading stops an entry that grows past it. */
+  bytes: number;
+  packed: number;
+  /** The entry unpacked, checked against its size and CRC as it comes. Its end is an error when they differ. */
+  stream(): Promise<ReadableStream<Bytes>>;
+}
+
+/** The archive's entries by name, folders left out. Refuses what SPEC.md 1 does not allow. */
+export async function readZip(file: Blob): Promise<Map<string, ZipEntry>> {
+  const { at, size, count } = await directoryOf(file);
+  if (count > MAX_ENTRIES || size > MAX_DIRECTORY) throw new IfccError('too-large', 'the list of entries');
+  const view = await viewOf(file.slice(at, at + size));
+  const entries = new Map<string, ZipEntry>();
+  const seen = new Set<string>();
+  let p = 0;
+  for (let i = 0; i < count; i++) {
+    if (p + 46 > view.byteLength || view.getUint32(p, true) !== CENTRAL) throw new IfccError('not-a-zip', 'a broken list of entries');
+    const flags = view.getUint16(p + 8, true);
+    const method = view.getUint16(p + 10, true);
+    const crc = view.getUint32(p + 16, true);
+    const nameLength = view.getUint16(p + 28, true);
+    const extraLength = view.getUint16(p + 30, true);
+    const commentLength = view.getUint16(p + 32, true);
+    const next = p + 46 + nameLength + extraLength + commentLength;
+    if (next > view.byteLength) throw new IfccError('not-a-zip', 'a broken list of entries');
+    const path = new TextDecoder().decode(new Uint8Array(view.buffer, view.byteOffset + p + 46, nameLength));
+    const sizes = sizes64(view, p, p + 46 + nameLength, extraLength);
+    p = next;
+    const folder = path.endsWith('/');
+    if (!isSafePath(folder ? path.slice(0, -1) : path)) throw new IfccError('bad-name', JSON.stringify(path));
+    if (seen.has(path.toLowerCase())) throw new IfccError('repeated-name', path);
+    seen.add(path.toLowerCase());
+    if (folder) continue;
+    // Bit 0: encrypted; bit 6: strongly; bit 13: the directory's own values are masked.
+    if (flags & 0x2041) throw new IfccError('encrypted', path);
+    if (method !== 0 && method !== 8) throw new IfccError('unsupported-zip', `${path}, method ${method}`);
+    entries.set(path, { path, bytes: sizes.bytes, packed: sizes.packed, stream: () => unpacked(file, path, method, crc, sizes) });
+  }
+  return entries;
+}
+
+/** Where the central directory is: from the end record, or the ZIP64 one it points to. */
+async function directoryOf(file: Blob): Promise<{ at: number; size: number; count: number }> {
+  const from = Math.max(0, file.size - TAIL);
+  const tail = await viewOf(file.slice(from));
+  for (let i = tail.byteLength - 22; i >= 0; i--) {
+    if (tail.getUint32(i, true) !== END || i + 22 + tail.getUint16(i + 20, true) !== tail.byteLength) continue;
+    const plain = { at: tail.getUint32(i + 16, true), size: tail.getUint32(i + 12, true), count: tail.getUint16(i + 10, true) };
+    if (plain.at !== FULL32 && plain.size !== FULL32 && plain.count !== FULL16) return within(plain, file);
+    const locator = from + i - 20;
+    if (locator < 0) break;
+    const pointer = await viewOf(file.slice(locator, locator + 20));
+    if (pointer.byteLength !== 20 || pointer.getUint32(0, true) !== LOCATOR64) return within(plain, file);
+    const record = await viewOf(file.slice(big(pointer, 8), big(pointer, 8) + 56));
+    if (record.byteLength !== 56 || record.getUint32(0, true) !== END64) break;
+    return within({ at: big(record, 48), size: big(record, 40), count: big(record, 32) }, file);
+  }
+  throw new IfccError('not-a-zip');
+}
+
+function within<T extends { at: number; size: number }>(place: T, file: Blob): T {
+  if (place.at + place.size > file.size) throw new IfccError('not-a-zip', 'cut short');
+  return place;
+}
+
+/** A 64 bit number a file of today can have; one past 2^53 is no size. */
+function big(view: DataView, at: number): number {
+  const value = view.getBigUint64(at, true);
+  if (value > BigInt(Number.MAX_SAFE_INTEGER)) throw new IfccError('not-a-zip', 'an impossible size');
+  return Number(value);
+}
+
+interface Place { bytes: number; packed: number; at: number }
+
+/** An entry's sizes and place, from its ZIP64 field where the plain ones are full. */
+function sizes64(view: DataView, entry: number, extra: number, length: number): Place {
+  const place: Place = { packed: view.getUint32(entry + 20, true), bytes: view.getUint32(entry + 24, true), at: view.getUint32(entry + 42, true) };
+  if (place.packed !== FULL32 && place.bytes !== FULL32 && place.at !== FULL32) return place;
+  for (let p = extra; p + 4 <= extra + length;) {
+    const size = view.getUint16(p + 2, true);
+    if (view.getUint16(p, true) === 1) {
+      let q = p + 4;
+      const next = () => {
+        if (q + 8 > p + 4 + size) throw new IfccError('not-a-zip', 'a broken ZIP64 field');
+        const value = big(view, q);
+        q += 8;
+        return value;
+      };
+      // In this order, and only those whose plain number is full.
+      if (place.bytes === FULL32) place.bytes = next();
+      if (place.packed === FULL32) place.packed = next();
+      if (place.at === FULL32) place.at = next();
+      return place;
+    }
+    p += 4 + size;
+  }
+  return place;
+}
+
+async function unpacked(file: Blob, path: string, method: number, crc: number, place: Place): Promise<ReadableStream<Bytes>> {
+  const head = await viewOf(file.slice(place.at, place.at + 30));
+  if (head.byteLength !== 30 || head.getUint32(0, true) !== LOCAL) throw new IfccError('damaged', path);
+  const from = place.at + 30 + head.getUint16(26, true) + head.getUint16(28, true);
+  if (from + place.packed > file.size) throw new IfccError('damaged', path);
+  const packed = file.slice(from, from + place.packed).stream() as ReadableStream<Bytes>;
+  const plain = method === 0 ? packed : packed.pipeThrough(new DecompressionStream('deflate-raw') as unknown as ReadableWritablePair<Bytes, Bytes>);
+  let seen = 0;
+  let sum = 0;
+  return plain.pipeThrough(new TransformStream<Bytes, Bytes>({
+    transform(chunk, out) {
+      seen += chunk.length;
+      if (seen > place.bytes) throw new IfccError('damaged', `${path} is larger than the archive says`);
+      sum = crc32(chunk, sum);
+      out.enqueue(chunk);
+    },
+    flush() {
+      if (seen !== place.bytes || sum !== crc) throw new IfccError('damaged', path);
+    },
+  }));
+}
+
+// ------------------------------------------------------------------------------------------------- writing
+
+export interface ZipSource {
+  path: string;
+  data: Blob;
+  /** Kept as it is: a picture, a PDF or another zip, which packing makes no smaller. */
+  stored?: boolean;
+}
+
+export interface ZipWriteOptions {
+  /** Every entry's date, read as UTC. */
+  modified: Date;
+  /** ZIP64 fields everywhere, where nothing asks for them: a test's, since no test writes 4 GiB. */
+  zip64?: boolean;
+}
+
+/** The entries as one archive, in their order. */
+export async function writeZip(entries: readonly ZipSource[], { modified, zip64 = false }: ZipWriteOptions): Promise<Blob> {
+  const parts: BlobPart[] = [];
+  const directory: Bytes[] = [];
+  const names = new Set<string>();
+  const [time, date] = dosTime(modified);
+  let at = 0;
+  for (const { path, data, stored = false } of entries) {
+    if (!isSafePath(path)) throw new IfccError('bad-name', JSON.stringify(path));
+    if (names.has(path.toLowerCase())) throw new IfccError('repeated-name', path);
+    names.add(path.toLowerCase());
+    const { packed, crc } = await pack(data, stored);
+    const large = zip64 || data.size >= FULL32 || packed.size >= FULL32;
+    const far = zip64 || at >= FULL32;
+    const name = new TextEncoder().encode(path);
+    const same = { method: stored ? 0 : 8, time, date, crc, name };
+    const local = header(LOCAL, { ...same, version: large ? 45 : 20, packed: large ? FULL32 : packed.size, bytes: large ? FULL32 : data.size, extra: large ? field64([data.size, packed.size]) : NONE });
+    parts.push(local, packed);
+    directory.push(header(CENTRAL, { ...same, version: large || far ? 45 : 20, packed: large ? FULL32 : packed.size, bytes: large ? FULL32 : data.size, at: far ? FULL32 : at,
+      extra: large || far ? field64([...(large ? [data.size, packed.size] : []), ...(far ? [at] : [])]) : NONE }));
+    at += local.length + packed.size;
+  }
+  const size = directory.reduce((sum, one) => sum + one.length, 0);
+  return new Blob([...parts, ...directory, ...endOf(entries.length, size, at, zip64)]);
+}
+
+const NONE: Bytes = new Uint8Array(0);
+
+/** The entry packed, and the CRC of it as it was. */
+async function pack(data: Blob, stored: boolean): Promise<{ packed: Blob; crc: number }> {
+  let crc = 0;
+  const counted = (data.stream() as ReadableStream<Bytes>).pipeThrough(new TransformStream<Bytes, Bytes>({
+    transform(chunk, out) {
+      crc = crc32(chunk, crc);
+      out.enqueue(chunk);
+    },
+  }));
+  if (stored) {
+    const reader = counted.getReader();
+    while (!(await reader.read()).done) { /* The CRC alone: the bytes go into the archive as they are. */ }
+    return { packed: data, crc };
+  }
+  const packed = await new Response(counted.pipeThrough(new CompressionStream('deflate-raw') as unknown as ReadableWritablePair<Bytes, Bytes>)).blob();
+  return { packed, crc };
+}
+
+interface HeaderFields { version: number; method: number; time: number; date: number; crc: number; packed: number; bytes: number; name: Uint8Array; extra: Uint8Array; at?: number }
+
+function header(kind: typeof LOCAL | typeof CENTRAL, f: HeaderFields): Bytes {
+  const central = kind === CENTRAL;
+  const fixed = central ? 46 : 30;
+  const out = new Uint8Array(fixed + f.name.length + f.extra.length);
+  const view = new DataView(out.buffer);
+  let p = 0;
+  const u16 = (value: number) => { view.setUint16(p, value, true); p += 2; };
+  const u32 = (value: number) => { view.setUint32(p, value >>> 0, true); p += 4; };
+  u32(kind);
+  if (central) u16(f.version);
+  u16(f.version); u16(0); u16(f.method); u16(f.time); u16(f.date); u32(f.crc); u32(f.packed); u32(f.bytes); u16(f.name.length); u16(f.extra.length);
+  // No comment, disk 0, no attributes.
+  if (central) { u16(0); u16(0); u16(0); u32(0); u32(f.at ?? 0); }
+  out.set(f.name, fixed);
+  out.set(f.extra, fixed + f.name.length);
+  return out;
+}
+
+function field64(values: readonly number[]): Bytes {
+  const out = new Uint8Array(4 + values.length * 8);
+  const view = new DataView(out.buffer);
+  view.setUint16(0, 1, true);
+  view.setUint16(2, values.length * 8, true);
+  values.forEach((value, i) => { view.setBigUint64(4 + i * 8, BigInt(value), true); });
+  return out;
+}
+
+function endOf(count: number, size: number, at: number, zip64: boolean): Bytes[] {
+  const out: Bytes[] = [];
+  if (zip64 || count >= FULL16 || size >= FULL32 || at >= FULL32) {
+    const record = new Uint8Array(56 + 20);
+    const view = new DataView(record.buffer);
+    view.setUint32(0, END64, true);
+    view.setBigUint64(4, 44n, true);
+    view.setUint16(12, 45, true);
+    view.setUint16(14, 45, true);
+    view.setBigUint64(24, BigInt(count), true);
+    view.setBigUint64(32, BigInt(count), true);
+    view.setBigUint64(40, BigInt(size), true);
+    view.setBigUint64(48, BigInt(at), true);
+    view.setUint32(56, LOCATOR64, true);
+    view.setBigUint64(64, BigInt(at + size), true);
+    view.setUint32(72, 1, true);
+    out.push(record);
+    count = FULL16;
+    size = FULL32;
+    at = FULL32;
+  }
+  const end = new Uint8Array(22);
+  const view = new DataView(end.buffer);
+  view.setUint32(0, END, true);
+  view.setUint16(8, count, true);
+  view.setUint16(10, count, true);
+  view.setUint32(12, size, true);
+  view.setUint32(16, at, true);
+  out.push(end);
+  return out;
+}
+
+/** A zip's time and date: from 1980, in steps of two seconds. */
+function dosTime(when: Date): [number, number] {
+  const year = Math.min(2107, Math.max(1980, when.getUTCFullYear()));
+  return [
+    (when.getUTCHours() << 11) | (when.getUTCMinutes() << 5) | (when.getUTCSeconds() >> 1),
+    ((year - 1980) << 9) | ((when.getUTCMonth() + 1) << 5) | when.getUTCDate(),
+  ];
+}
