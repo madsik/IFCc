@@ -167,11 +167,43 @@ async function unpacked(file: Blob, path: string, method: number, crc: number, p
 
 // ------------------------------------------------------------------------------------------------- writing
 
-export interface ZipSource {
+export type ZipSource = {
   path: string;
   data: Blob;
   /** Kept as it is: a picture, a PDF or another zip, which packing makes no smaller. */
   stored?: boolean;
+} | {
+  path: string;
+  /** Packed already, as gzipParts takes a gzip apart: it goes in as it is. */
+  deflated: Deflated;
+};
+
+/** A deflate stream, with what it unpacks to. */
+export interface Deflated { packed: Blob; bytes: number; crc: number }
+
+/** The magic of a gzip file packed with deflate (RFC 1952). */
+const GZIP = [0x1f, 0x8b, 8];
+
+/**
+ * A gzip file's deflate stream, with the CRC-32 its end states: what a zip entry holds of the same file, so a model kept gzipped is
+ * neither unpacked nor packed again. `bytes`: the file's own size, which the gzip states only by its last 32 bits. Null when it is no
+ * gzip, or not of a file of that size: one cut short, or of several parts.
+ */
+export async function gzipParts(gzip: Blob, bytes: number): Promise<Deflated | null> {
+  // The header with its optional fields; a name or a comment longer than this is no gzip a program keeps.
+  const head = new Uint8Array(await gzip.slice(0, 4096).arrayBuffer());
+  if (gzip.size < 18 || GZIP.some((byte, i) => head[i] !== byte)) return null;
+  const flags = head[3] as number;
+  if (flags & 0xe0) return null;
+  let at = 10;
+  if (flags & 4) at += 2 + ((head[at] ?? 0) | ((head[at + 1] ?? 0) << 8));
+  // The name, then the comment, each ending with a zero.
+  for (const flag of [8, 16]) if (flags & flag) at = head.indexOf(0, at) + 1 || head.length;
+  if (flags & 2) at += 2;
+  if (at >= head.length || at > gzip.size - 8) return null;
+  const end = await viewOf(gzip.slice(gzip.size - 8));
+  if (end.getUint32(4, true) !== bytes % 2 ** 32) return null;
+  return { packed: gzip.slice(at, gzip.size - 8), bytes, crc: end.getUint32(0, true) };
 }
 
 export interface ZipWriteOptions {
@@ -188,19 +220,21 @@ export async function writeZip(entries: readonly ZipSource[], { modified, zip64 
   const names = new Set<string>();
   const [time, date] = dosTime(modified);
   let at = 0;
-  for (const { path, data, stored = false } of entries) {
+  for (const source of entries) {
+    const { path } = source;
     if (!isSafePath(path)) throw new IfccError('bad-name', JSON.stringify(path));
     if (names.has(path.toLowerCase())) throw new IfccError('repeated-name', path);
     names.add(path.toLowerCase());
-    const { packed, crc } = await pack(data, stored);
-    const large = zip64 || data.size >= FULL32 || packed.size >= FULL32;
+    const stored = 'data' in source && source.stored === true;
+    const { packed, crc, bytes } = 'data' in source ? { ...await pack(source.data, stored), bytes: source.data.size } : source.deflated;
+    const large = zip64 || bytes >= FULL32 || packed.size >= FULL32;
     const far = zip64 || at >= FULL32;
     const name = new TextEncoder().encode(path);
     const same = { method: stored ? 0 : 8, time, date, crc, name };
-    const local = header(LOCAL, { ...same, version: large ? 45 : 20, packed: large ? FULL32 : packed.size, bytes: large ? FULL32 : data.size, extra: large ? field64([data.size, packed.size]) : NONE });
+    const local = header(LOCAL, { ...same, version: large ? 45 : 20, packed: large ? FULL32 : packed.size, bytes: large ? FULL32 : bytes, extra: large ? field64([bytes, packed.size]) : NONE });
     parts.push(local, packed);
-    directory.push(header(CENTRAL, { ...same, version: large || far ? 45 : 20, packed: large ? FULL32 : packed.size, bytes: large ? FULL32 : data.size, at: far ? FULL32 : at,
-      extra: large || far ? field64([...(large ? [data.size, packed.size] : []), ...(far ? [at] : [])]) : NONE }));
+    directory.push(header(CENTRAL, { ...same, version: large || far ? 45 : 20, packed: large ? FULL32 : packed.size, bytes: large ? FULL32 : bytes, at: far ? FULL32 : at,
+      extra: large || far ? field64([...(large ? [bytes, packed.size] : []), ...(far ? [at] : [])]) : NONE }));
     at += local.length + packed.size;
   }
   const size = directory.reduce((sum, one) => sum + one.length, 0);

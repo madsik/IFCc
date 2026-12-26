@@ -7,7 +7,7 @@ import {
 } from './format';
 import { isSafePath } from './names';
 import { readmeOf } from './readme';
-import { writeZip, type ZipSource } from './zip';
+import { gzipParts, writeZip, type ZipSource } from './zip';
 
 /** A part's bytes, or its text. */
 export type IfccData = Blob | Uint8Array<ArrayBuffer> | string;
@@ -24,8 +24,11 @@ export interface IfccInput {
   savedAt: Date;
   savedWith: IfccProgram;
   project: IfccProject;
-  /** `data`: the IFC file, for a model that travels inside. Its SHA-256 is the one given, which the caller knows from the check. */
-  models: ReadonlyArray<Without<IfccModel, 'path'> & { data?: Blob }>;
+  /**
+   * `data`: the IFC file, for a model that travels inside, or `gzip`, the same file gzipped, which goes in as it is packed. Its SHA-256
+   * is the one given, which the caller knows from the check.
+   */
+  models: ReadonlyArray<Without<IfccModel, 'path'> & { data?: Blob; gzip?: Blob }>;
   tests?: ReadonlyArray<Without<IfccTest, 'path'> & { data: IfccData }>;
   results?: readonly IfccResultInput[];
   topics?: ReadonlyArray<Without<IfccTopics, 'path' | 'kind'> & { id: string; data: IfccData }>;
@@ -63,9 +66,16 @@ export async function writeIfcc(input: IfccInput): Promise<Blob> {
   };
 
   const models: IfccModel[] = [];
-  for (const { data, ...model } of input.models) {
-    if (data && data.size !== model.bytes) throw new IfccError('bad-contents', `the model ${model.id} is not the file that was checked`);
-    models.push({ ...model, ...(data ? { path: await add(`models/${model.id}.ifc`, data, model.sha256) } : {}) });
+  for (const { data, gzip, ...model } of input.models) {
+    const path = `models/${model.id}.ifc`;
+    const deflated = gzip && await gzipParts(gzip, model.bytes);
+    if (gzip ? !deflated : data && data.size !== model.bytes) throw new IfccError('bad-contents', `the model ${model.id} is not the file that was checked`);
+    if (deflated) {
+      if (!isSafePath(path)) throw new IfccError('bad-name', path);
+      entries.push({ path, deflated });
+      files.push({ path, bytes: model.bytes, sha256: model.sha256 });
+    } else if (data) await add(path, data, model.sha256);
+    models.push({ ...model, ...(gzip || data ? { path } : {}) });
   }
   const keptTests: IfccTest[] = [];
   for (const { data, ...test } of tests) keptTests.push({ ...test, path: await add(`tests/${test.id}${test.kind === 'ids' ? '.ids' : '.clash.json'}`, data) });

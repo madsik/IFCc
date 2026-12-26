@@ -2,11 +2,11 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { crc32 as nodeCrc32 } from 'node:zlib';
+import { crc32 as nodeCrc32, deflateRawSync } from 'node:zlib';
 import { afterAll, describe, expect, it } from 'vitest';
 import { IfccError } from '../src';
 import { idFrom, isSafePath } from '../src/names';
-import { crc32, readZip, writeZip, type ZipSource } from '../src/zip';
+import { crc32, gzipParts, readZip, writeZip, type ZipSource } from '../src/zip';
 
 const folder = mkdtempSync(join(tmpdir(), 'ifcc-'));
 afterAll(() => rmSync(folder, { recursive: true, force: true }));
@@ -130,5 +130,21 @@ describe('names', () => {
     const taken = new Set<string>();
     expect(['Ēka A (2).ifc', 'eka-a-2.ifc', '建物.ifc', '', '...', 'AR_01.v2.ifc'].map((name) => idFrom(name, taken, 'model')))
       .toEqual(['Eka-A-2', 'eka-a-2-2', 'model', 'model-2', 'model-3', 'AR_01.v2']);
+  });
+
+  it('takes a gzip apart, whatever its header holds', async () => {
+    const plain = new TextEncoder().encode(text);
+    const [packed, tail] = [deflateRawSync(plain), new Uint8Array(8)];
+    new DataView(tail.buffer).setUint32(0, crc32(plain), true);
+    new DataView(tail.buffer).setUint32(4, plain.length, true);
+    const gzip = (flags: number, ...fields: BlobPart[]) => new Blob([new Uint8Array([0x1f, 0x8b, 8, flags, 0, 0, 0, 0, 0, 3]), ...fields, packed, tail]);
+    // None, a name, a name and a comment, and every field there is.
+    for (const one of [gzip(0), gzip(8, 'a.ifc\0'), gzip(24, 'a.ifc\0', 'mine\0'), gzip(30, new Uint8Array([2, 0, 7, 7]), 'a.ifc\0', 'mine\0', new Uint8Array(2))]) {
+      const deflated = await gzipParts(one, plain.length);
+      expect(await readAll(await writeZip([{ path: 'a/long.txt', deflated: deflated! }], { modified }))).toEqual({ 'a/long.txt': text });
+    }
+    expect(await gzipParts(gzip(0), plain.length + 1)).toBeNull();
+    expect(await gzipParts(gzip(8, 'x'.repeat(5_000)), plain.length)).toBeNull();
+    expect(await gzipParts(new Blob([text]), plain.length)).toBeNull();
   });
 });

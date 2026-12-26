@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { IFCC_MEDIA_TYPE, IfccError, openIfcc, writeIfcc, type IfccErrorCode, type IfccInput } from '../src';
 import { readZip, writeZip, type ZipSource } from '../src/zip';
@@ -46,6 +47,27 @@ describe('a project written and read back', () => {
     expect(contents.topics).toEqual([{ kind: 'bcf', version: '2.1', count: 1, path: 'topics/topics.bcf' }]);
     expect(await (await read.file('documents/report.pdf')).text()).toBe('%PDF-1.7');
     expect(await (await read.file('apps/ifcchecker/kept.json')).text()).toBe('{}');
+  });
+
+  it('takes a model as its gzip, packed as it came', async () => {
+    const input = await sampleInput();
+    const [{ data, ...first }, second] = input.models as [IfccInput['models'][number], IfccInput['models'][number]];
+    const gzip = new Blob([gzipSync(new Uint8Array(await data!.arrayBuffer()), { level: 9 })]);
+    const file = await writeIfcc({ ...input, models: [{ ...first, gzip }, second] });
+    const { contents, file: read } = await openIfcc(file);
+    expect(contents.models.map(({ path }) => path)).toEqual(['models/AR-01.ifc', undefined]);
+    // Read against its SHA-256 and the archive's CRC.
+    expect(await (await read('models/AR-01.ifc')).text()).toBe(IFC);
+    expect((await readZip(file)).get('models/AR-01.ifc')!.packed).toBe(gzip.size - 18);
+  });
+
+  it('takes no gzip that is not the model that was checked', async () => {
+    const input = await sampleInput();
+    const [{ data, ...first }] = input.models as [IfccInput['models'][number]];
+    const whole = new Uint8Array(gzipSync(new Uint8Array(await data!.arrayBuffer())));
+    for (const gzip of [new Blob([whole.slice(0, whole.length - 5)]), new Blob([gzipSync('another')]), data!, new Blob([])]) {
+      await refused(writeIfcc({ ...input, models: [{ ...first, gzip }], results: [], edits: [] }), 'bad-contents');
+    }
   });
 
   it('says what it is in its first bytes, and names every entry in the list of contents', async () => {
