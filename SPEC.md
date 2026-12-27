@@ -1,10 +1,10 @@
 # The IFCc file format (.ifcc)
 
-**Version 1.0, draft of 26 December 2026.** Made by Madars Siksna for [IFC Checker](https://ifcchecker.com).
+**Version 1.0, December 2026.** Made by Madars Siksna for [IFC Checker](https://ifcchecker.com).
 
 Copyright 2026 Madars Siksna, IFC Checker, under [CC BY 4.0](LICENSE-SPEC). We claim no patents on the format.
 
-An `.ifcc` file holds a federated BIM model with its checks: the IFC models of every discipline, the tests they were checked
+IFCc is the open standard for federated BIM models. An `.ifcc` file holds a federated BIM model with its checks: the IFC models of every discipline, the tests they were checked
 against, the results, the issues and the report. It is an ordinary zip of open formats with one list of contents in JSON.
 
 - One file for the federated IFC model: each model stays its own IFC file, and all of them travel together.

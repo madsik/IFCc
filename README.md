@@ -1,7 +1,7 @@
 # IFCc
 
-**The open federated BIM model format.** One `.ifcc` file holds the IFC models of every discipline, the tests they were checked against, what
-the checks found, the issues and the report.
+**The open standard for federated BIM models.** IFCc is a federated BIM model format: one `.ifcc` file holds the IFC models
+of every discipline, the tests they were checked against, what the checks found, the issues and the report.
 
 - **Simple.** One file, an ordinary zip. Rename it to `.zip` and look inside.
 - **Open.** IFC, IDS, BCF and JSON, each as it is. Any program may read and write it, without ours and without asking us.
@@ -10,14 +10,15 @@ the checks found, the issues and the report.
 
 Made by Madars Siksna for [IFC Checker](https://ifcchecker.com), and open to every other program.
 
-**Version 1.0 is a draft.** It can still change, so please don't build on it yet.
+**Version 1.0.** Later 1.x versions only add to it, so a file made today stays readable. Tell us in the issues what your program would
+need.
 
 - [SPEC.md](SPEC.md) describes the format.
 - `schema/` holds JSON Schemas for `ifcc.json`, the results and the corrected values.
 - `src/` is a reader and a writer in TypeScript with no dependency, for a browser, a worker or Node 22.
 - `skill/ifcc/` teaches an AI assistant to read, check and make these files, as an Agent Skill: short instructions and one Python
   script with no dependency.
-- `examples/Cafeteria.ifcc` is a real project: four IFC models, one IDS, one clash test, the results of both, the issues as BCF and a
+- `examples/Cafeteria.ifcc` is a whole project: four IFC models, one IDS, one clash test, the results of both, the issues as BCF and a
   table. `examples/Cafeteria-without-models.ifcc` is the same project with the models named by their fingerprints only.
 
 It is not a buildingSMART standard and not a new version of IFC: it carries IFC, IDS and BCF as they are.

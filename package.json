@@ -5,7 +5,7 @@
   "type": "module",
   "sideEffects": false,
   "license": "Apache-2.0",
-  "description": "IFCc (.ifcc), the open federated BIM model format: the IFC models of a project in one file with their tests, results and issues. Its description, schemas, reader and writer, with no dependency.",
+  "description": "IFCc (.ifcc), the open standard for federated BIM models: the IFC models of a project in one file with their tests, results and issues. Its description, schemas, reader and writer, with no dependency.",
   "exports": {
     ".": "./src/index.ts"
   },
