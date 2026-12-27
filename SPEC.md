@@ -268,7 +268,8 @@ instruction.
 
 A file can come from anyone, so a reader must:
 
-1. refuse an archive with an encrypted entry, a repeated name, or a name that section 1 does not allow;
+1. refuse an archive with a repeated name, or a name that section 1 does not allow, and one with an encrypted entry, unless it is a
+   locked file (section 12) and the reader asks for its password;
 2. stop unpacking an entry that grows past the size the archive states for it, and set limits of its own;
 3. compare each file it uses with its size and SHA-256 in `files`, and say so when they differ;
 4. treat the results as a claim. They are what a program wrote. With the models and the tests in the file, a reader can check again
@@ -282,14 +283,31 @@ The fingerprints find damage and mix-ups. They do not prove who wrote the file: 
 Names are optional everywhere. An e-mail address must not be written in the JSON parts. BCF has authors of its own, which its own
 rules cover. A program should say what personal data a file holds before a person sends it on.
 
-## 12. Left out of 1.0 on purpose
+## 12. A locked file
+
+A project that not everybody may read can be locked with a password. A locked file is a zip archive around a whole `.ifcc` file:
+
+- It has one entry, named `project.ifcc`, which is stored and encrypted with AES-256 in the way that WinZip and 7-Zip use (AE-2:
+  method 99, extra field `0x9901`, version 2, strength 3). The name of the entry says nothing of the project.
+- It keeps the ending `.ifcc`, so it opens in the same program. A reader knows it by its one entry, which is encrypted, and asks for the
+  password. A program that cannot do so says that the file is locked, and not that it is damaged.
+- A reader should also open one that another program made: with any name inside, a key of 128 or 192 bits, or the entry deflated.
+- A reader must use nothing of the file before the authentication code at the end of the entry matches.
+
+The archive slows down guessing only a little, so the password carries the strength. A program should make the password itself, of at
+least 75 bits, such as seven words drawn by chance from a list of 1,900, and should not let a person choose a short one. Without the
+password the file is lost.
+
+Whoever has no program for the format opens a locked file with 7-Zip and the password, and finds the `.ifcc` file inside.
+
+## 13. Left out of 1.0 on purpose
 
 - History. The file holds the latest state.
 - Digital signatures. An archive or a document system signs the file as a whole.
 - Moved or turned models. Each model stands where its own coordinates put it.
 - IFC 5 (`.ifcx`), until buildingSMART publishes it for real work.
 
-## 13. Beside other standards
+## 14. Beside other standards
 
 - `.ifcc` is not a buildingSMART standard and not a version of IFC. It carries IFC, IDS and BCF files as they are.
 - ISO 21597 (ICDD) is the ISO standard for a container of linked documents, with the ending `.icdd` and its own layout. An `.ifcc`

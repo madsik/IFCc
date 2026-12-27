@@ -45,6 +45,8 @@ class Ifcc:
         except zipfile.BadZipFile:
             raise Refused('it is not a zip')
         seen = set()
+        if len(self.zip.infolist()) == 1 and self.zip.infolist()[0].flag_bits & 1:
+            raise Refused('it is locked with a password: ask for the password, open it with 7-Zip, and read the .ifcc file inside')
         for one in self.zip.infolist():
             name = one.filename
             if name.endswith('/'):

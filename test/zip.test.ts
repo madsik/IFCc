@@ -97,6 +97,13 @@ describe('an archive that is not right', () => {
     expect(await codeOf(writeZip([two[0] as ZipSource, { path: 'A.TXT', data: new Blob([]) }], { modified }))).toBe('repeated-name');
   });
 
+  it('is said to be encrypted, whatever its entries are named', async () => {
+    const one = [{ path: 'aa/bb.txt', data: new Blob(['1']) }];
+    const named = (name: string, flags: number) => change((bytes, view, at) => { bytes.set(new TextEncoder().encode(name), at + 46); view.setUint16(at + 8, flags, true); }, one);
+    expect(await codeOf(readZip(await named('Harbour b', 1)))).toBe('encrypted');
+    expect(await codeOf(readZip(await named('Harbour b', 0)))).toBe('bad-name');
+  });
+
   it('is refused for a name that leaves its folder', async () => {
     const one = [{ path: 'aa/bb.txt', data: new Blob(['1']) }];
     for (const name of ['../bb.txt', '/a/bb.txt', 'a//bb.txt', 'aa\\bb.txt', 'aa/bb..  ', 'C:/bb.txt']) {

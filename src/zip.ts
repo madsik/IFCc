@@ -58,6 +58,8 @@ export async function readZip(file: Blob): Promise<Map<string, ZipEntry>> {
   const view = await viewOf(file.slice(at, at + size));
   const entries = new Map<string, ZipEntry>();
   const seen = new Set<string>();
+  /** The first thing wrong, said once the list holds no encrypted entry: what is in a locked archive need not be named as here. */
+  let wrong: IfccError | null = null;
   let p = 0;
   for (let i = 0; i < count; i++) {
     if (p + 46 > view.byteLength || view.getUint32(p, true) !== CENTRAL) throw new IfccError('not-a-zip', 'a broken list of entries');
@@ -73,15 +75,16 @@ export async function readZip(file: Blob): Promise<Map<string, ZipEntry>> {
     const sizes = sizes64(view, p, p + 46 + nameLength, extraLength);
     p = next;
     const folder = path.endsWith('/');
-    if (!isSafePath(folder ? path.slice(0, -1) : path)) throw new IfccError('bad-name', JSON.stringify(path));
-    if (seen.has(path.toLowerCase())) throw new IfccError('repeated-name', path);
+    if (!isSafePath(folder ? path.slice(0, -1) : path)) wrong ??= new IfccError('bad-name', JSON.stringify(path));
+    if (seen.has(path.toLowerCase())) wrong ??= new IfccError('repeated-name', path);
     seen.add(path.toLowerCase());
     if (folder) continue;
     // Bit 0: encrypted; bit 6: strongly; bit 13: the directory's own values are masked.
     if (flags & 0x2041) throw new IfccError('encrypted', path);
-    if (method !== 0 && method !== 8) throw new IfccError('unsupported-zip', `${path}, method ${method}`);
+    if (method !== 0 && method !== 8) wrong ??= new IfccError('unsupported-zip', `${path}, method ${method}`);
     entries.set(path, { path, bytes: sizes.bytes, packed: sizes.packed, stream: () => unpacked(file, path, method, crc, sizes) });
   }
+  if (wrong) throw wrong;
   return entries;
 }
 
@@ -143,12 +146,17 @@ function sizes64(view: DataView, entry: number, extra: number, length: number): 
   return place;
 }
 
-async function unpacked(file: Blob, path: string, method: number, crc: number, place: Place): Promise<ReadableStream<Bytes>> {
+/** An entry's bytes as the archive holds them. */
+async function packedOf(file: Blob, path: string, place: Place): Promise<Blob> {
   const head = await viewOf(file.slice(place.at, place.at + 30));
   if (head.byteLength !== 30 || head.getUint32(0, true) !== LOCAL) throw new IfccError('damaged', path);
   const from = place.at + 30 + head.getUint16(26, true) + head.getUint16(28, true);
   if (from + place.packed > file.size) throw new IfccError('damaged', path);
-  const packed = file.slice(from, from + place.packed).stream() as ReadableStream<Bytes>;
+  return file.slice(from, from + place.packed);
+}
+
+async function unpacked(file: Blob, path: string, method: number, crc: number, place: Place): Promise<ReadableStream<Bytes>> {
+  const packed = (await packedOf(file, path, place)).stream() as ReadableStream<Bytes>;
   const plain = method === 0 ? packed : packed.pipeThrough(new DecompressionStream('deflate-raw') as unknown as ReadableWritablePair<Bytes, Bytes>);
   let seen = 0;
   let sum = 0;
@@ -163,6 +171,59 @@ async function unpacked(file: Blob, path: string, method: number, crc: number, p
       if (seen !== place.bytes || sum !== crc) throw new IfccError('damaged', path);
     },
   }));
+}
+
+// -------------------------------------------------------------------------------------------------- locked
+
+/** The method and the extra field of an entry encrypted with AES, as WinZip describes them (AE-1 and AE-2). */
+const AES_METHOD = 99;
+const AES_FIELD = 0x9901;
+
+/** The one entry of a locked file (SPEC.md 12), still encrypted: the salt, the two bytes a password is tried by, the data and its code. */
+export interface LockedPart {
+  data: Blob;
+  /** The length of the key: 1 is 128 bits, 2 is 192, 3 is 256. */
+  strength: 1 | 2 | 3;
+  /** What the data is once it is decrypted: stored or deflated, and how large it then unpacks to. */
+  method: 0 | 8;
+  bytes: number;
+}
+
+/** What is locked in a file with one entry encrypted with AES; null for any other archive. Its name is never read: it says nothing. */
+export async function lockedPart(file: Blob): Promise<LockedPart | null> {
+  const { at, size, count } = await directoryOf(file);
+  if (count !== 1 || size > MAX_DIRECTORY) return null;
+  const view = await viewOf(file.slice(at, at + size));
+  if (view.byteLength < 46 || view.getUint32(0, true) !== CENTRAL) return null;
+  // Encrypted, and neither of the two ways of PKWARE's own.
+  if ((view.getUint16(8, true) & 0x2041) !== 1 || view.getUint16(10, true) !== AES_METHOD) return null;
+  const extra = 46 + view.getUint16(28, true);
+  const end = extra + view.getUint16(30, true);
+  if (end > view.byteLength) return null;
+  const place = sizes64(view, 0, extra, end - extra);
+  for (let p = extra; p + 4 <= end; p += 4 + view.getUint16(p + 2, true)) {
+    if (view.getUint16(p, true) !== AES_FIELD || view.getUint16(p + 2, true) !== 7 || p + 11 > end) continue;
+    const strength = view.getUint8(p + 8);
+    const method = view.getUint16(p + 9, true);
+    if (strength < 1 || strength > 3 || (method !== 0 && method !== 8)) return null;
+    return { data: await packedOf(file, 'the locked part', place), strength: strength as 1 | 2 | 3, method, bytes: place.bytes };
+  }
+  return null;
+}
+
+/** An archive of one entry that is encrypted already with AES-256 (AE-2, which keeps no checksum of what is inside). */
+export function lockedZip(path: string, { data, bytes }: Pick<LockedPart, 'data' | 'bytes'>, { modified, zip64 = false }: ZipWriteOptions): Blob {
+  const large = zip64 || bytes >= FULL32 || data.size >= FULL32;
+  const [time, date] = dosTime(modified);
+  const aes = new Uint8Array([AES_FIELD & 0xff, AES_FIELD >> 8, 7, 0, 2, 0, 0x41, 0x45, 3, 0, 0]);
+  const extra = new Uint8Array([...(large ? field64([bytes, data.size]) : NONE), ...aes]);
+  const fields: HeaderFields = {
+    version: 51, flags: 1, method: AES_METHOD, time, date, crc: 0, packed: large ? FULL32 : data.size, bytes: large ? FULL32 : bytes,
+    name: new TextEncoder().encode(path), extra,
+  };
+  const local = header(LOCAL, fields);
+  const directory = header(CENTRAL, { ...fields, at: 0 });
+  return new Blob([local, data, directory, ...endOf(1, directory.length, local.length + data.size, zip64)]);
 }
 
 // ------------------------------------------------------------------------------------------------- writing
@@ -261,7 +322,7 @@ async function pack(data: Blob, stored: boolean): Promise<{ packed: Blob; crc: n
   return { packed, crc };
 }
 
-interface HeaderFields { version: number; method: number; time: number; date: number; crc: number; packed: number; bytes: number; name: Uint8Array; extra: Uint8Array; at?: number }
+interface HeaderFields { version: number; flags?: number; method: number; time: number; date: number; crc: number; packed: number; bytes: number; name: Uint8Array; extra: Uint8Array; at?: number }
 
 function header(kind: typeof LOCAL | typeof CENTRAL, f: HeaderFields): Bytes {
   const central = kind === CENTRAL;
@@ -273,7 +334,7 @@ function header(kind: typeof LOCAL | typeof CENTRAL, f: HeaderFields): Bytes {
   const u32 = (value: number) => { view.setUint32(p, value >>> 0, true); p += 4; };
   u32(kind);
   if (central) u16(f.version);
-  u16(f.version); u16(0); u16(f.method); u16(f.time); u16(f.date); u32(f.crc); u32(f.packed); u32(f.bytes); u16(f.name.length); u16(f.extra.length);
+  u16(f.version); u16(f.flags ?? 0); u16(f.method); u16(f.time); u16(f.date); u32(f.crc); u32(f.packed); u32(f.bytes); u16(f.name.length); u16(f.extra.length);
   // No comment, disk 0, no attributes.
   if (central) { u16(0); u16(0); u16(0); u32(0); u32(f.at ?? 0); }
   out.set(f.name, fixed);

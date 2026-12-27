@@ -6,3 +6,4 @@ export { idFrom, isSafeId, isSafePath } from './names';
 export { openIfcc, type IfccReader, type IfccReadOptions } from './read';
 export { readmeOf, SPEC_URL } from './readme';
 export { sha256Of, writeIfcc, type IfccData, type IfccInput, type IfccResultInput } from './write';
+export { lockedPart, lockedZip, type LockedPart } from './zip';
