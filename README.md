@@ -1,7 +1,8 @@
 # IFCc
 
-**The open standard for federated BIM models.** IFCc is a federated BIM model format: one `.ifcc` file holds the IFC models
-of every discipline, the tests they were checked against, what the checks found, the issues and the report.
+**The IFC central file.** Federation brings a project's IFC models together, and an `.ifcc` file is the result: the IFC
+models of every discipline, the tests they were checked against, what the checks found, the issues and the report. IFCc is the open
+standard for federated BIM models.
 
 - **Simple.** One file, an ordinary zip. Rename it to `.zip` and look inside.
 - **Open.** IFC, IDS, BCF and JSON, each as it is. Unpacked, the files work in
@@ -23,6 +24,15 @@ need.
   table. `examples/Cafeteria-without-models.ifcc` is the same project with the models named by their fingerprints only.
 
 It is not a buildingSMART standard and not a new version of IFC: it carries IFC, IDS and BCF as they are.
+
+## Federation makes the central file
+
+1. Every discipline keeps its own IFC file.
+2. Federation brings them together. They are looked at and checked as one building.
+3. The central file is what comes out: each IFC file byte for byte as it was, with what was checked and what was found.
+
+It is the project as it was when it was saved, to hand over, keep or check again. It is not a live file that several people work in
+at once, as a central model in Revit is.
 
 ## What is a federated model?
 

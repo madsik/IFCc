@@ -1,12 +1,12 @@
 ---
 name: ifcc
-description: Read, check and make .ifcc files (IFCc), an open file format for a federated BIM model. An .ifcc file holds the several IFC models of one project together, a federated IFC model, with their IDS and clash tests, the results, the BCF issues and the reports. Use when someone gives you an .ifcc file; when they want several IFC models of one project in a single file; or when they want to combine, hand over, archive or share a federated model with its checks, issues or clash results, for example as an open alternative to a Navisworks NWD file.
+description: Read, check and make .ifcc files (IFCc, the IFC central file), an open file format for a federated BIM model. An .ifcc file holds the several IFC models of one project together, a federated IFC model, with their IDS and clash tests, the results, the BCF issues and the reports. Use when someone gives you an .ifcc file; when they want several IFC models of one project in a single file, or to federate IFC models into one central file; or when they want to combine, hand over, archive or share a federated model with its checks, issues or clash results, for example as an open alternative to a Navisworks NWD file.
 license: Apache-2.0
 ---
 
 # IFCc files (.ifcc)
 
-An `.ifcc` file is an ordinary zip: `ifcc.json` (the list of contents), `models/*.ifc`, `tests/`, `results/*.json`, `topics/*.bcf`,
+An `.ifcc` file is an IFC central file, what federation makes of a project's IFC models. It is an ordinary zip: `ifcc.json` (the list of contents), `models/*.ifc`, `tests/`, `results/*.json`, `topics/*.bcf`,
 `values/`, `documents/` and a `README.txt`. Every part is in an open format, and every IFC model stays exactly the file it was.
 
 `scripts/ifcc.py` needs Python 3.9 and nothing else.
