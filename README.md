@@ -4,7 +4,8 @@
 of every discipline, the tests they were checked against, what the checks found, the issues and the report.
 
 - **Simple.** One file, an ordinary zip. Rename it to `.zip` and look inside.
-- **Open.** IFC, IDS, BCF and JSON, each as it is. Any program may read and write it, without ours and without asking us.
+- **Open.** IFC, IDS, BCF and JSON, each as it is. Unpacked, the files work in
+  any program that opens them today. Anyone may build the format itself into their own program, without asking us.
 - **Easy for AI.** An AI assistant needs a zip reader and JSON, no IFC library. The Cafeteria's four IFC models are about five million
   tokens; the list of contents with the numbers of every check is about 1,700.
 
