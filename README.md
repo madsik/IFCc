@@ -1,6 +1,6 @@
 # IFCc
 
-**The open federated BIM model.** One `.ifcc` file holds the IFC models of every discipline, the tests they were checked against, what
+**The open federated BIM model format.** One `.ifcc` file holds the IFC models of every discipline, the tests they were checked against, what
 the checks found, the issues and the report.
 
 - **Simple.** One file, an ordinary zip. Rename it to `.zip` and look inside.
