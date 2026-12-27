@@ -50,7 +50,9 @@ const saved = await writeIfcc({ savedAt: new Date(), savedWith: { name: 'My tool
 ```
 
 `openIfcc` trusts nothing: names, sizes, fingerprints and every JSON part are checked before they are used, and what is wrong is an
-`IfccError` with a code. `writeIfcc` refuses what `openIfcc` would refuse.
+`IfccError` with a code. A part is unpacked when you ask for it, never past the size the file states. Set your own limit on that size:
+`openIfcc(blob, { maxJson })` for the JSON parts, `file.file(path, most)` for any other. `writeIfcc` refuses what `openIfcc` would
+refuse.
 
 ## Work on it
 

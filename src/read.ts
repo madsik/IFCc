@@ -13,8 +13,11 @@ export interface IfccReadOptions {
 
 export interface IfccReader {
   contents: IfccContents;
-  /** A part by its path, unpacked and held to the size and SHA-256 `files` gives it. */
-  file(path: string): Promise<Blob>;
+  /**
+   * A part by its path, unpacked and held to the size and SHA-256 `files` gives it. One of more than `most` bytes is refused as
+   * too-large before a byte of it is unpacked.
+   */
+  file(path: string, most?: number): Promise<Blob>;
   /** A result of `contents.results`, read and held to the specification. */
   results(of: Pick<IfccResult, 'path'>): Promise<IfccResults>;
   /** The corrected values; none when the file has none. */
@@ -60,7 +63,7 @@ export async function openIfcc(file: Blob, { maxJson = MAX_JSON, sha256 = sha256
   };
   return {
     contents,
-    file: (path) => part(path),
+    file: part,
     results: async ({ path }) => checkResults(await parse(await part(path, maxJson), path)),
     edits: async () => (listed.has(EDITS_PATH) ? checkEdits(await parse(await part(EDITS_PATH, maxJson), EDITS_PATH)).edits : []),
   };

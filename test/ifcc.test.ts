@@ -153,8 +153,11 @@ describe('a file from anyone', () => {
     await refused(openIfcc(await withContents((contents) => { delete (contents as Record<string, unknown>).project; })), 'bad-contents');
   });
 
-  it('keeps to the limit for a JSON part', async () => {
+  it('keeps to the limit for a JSON part, and to the one asked for any other', async () => {
     const file = await writeIfcc(await sampleInput());
     await refused(openIfcc(file, { maxJson: 100 }), 'too-large');
+    const reader = await openIfcc(file);
+    await refused(reader.file('models/AR-01.ifc', 10), 'too-large');
+    expect((await reader.file('models/AR-01.ifc', IFC.length)).size).toBe(IFC.length);
   });
 });
