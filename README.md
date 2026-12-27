@@ -1,8 +1,8 @@
-# .ifcc
+# IFCc
 
-One open file for a whole building project: the models of every discipline, the tests they were checked against, what the checks
-found, the issues and the report. It is an ordinary zip of IFC, IDS, BCF and JSON. Rename it to `.zip` and every part opens in tools
-that exist today.
+One open file, `.ifcc`, for a whole building project: the models of every discipline, the tests they were checked against, what the
+checks found, the issues and the report. It is an ordinary zip of IFC, IDS, BCF and JSON. Rename it to `.zip` and every part opens in
+tools that exist today.
 
 Made by Madars Siksna for [IFC Checker](https://ifcchecker.com), and open to every other program.
 

@@ -4,7 +4,7 @@ description: Read, check and make .ifcc files, the open one-file format for a fe
 license: Apache-2.0
 ---
 
-# .ifcc files
+# IFCc files (.ifcc)
 
 An `.ifcc` file is an ordinary zip: `ifcc.json` (the list of contents), `models/*.ifc`, `tests/`, `results/*.json`, `topics/*.bcf`,
 `values/`, `documents/` and a `README.txt`. Every part is in an open format, and every IFC model stays exactly the file it was.

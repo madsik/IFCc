@@ -1,4 +1,4 @@
-# The .ifcc file format
+# The IFCc file format (.ifcc)
 
 **Version 1.0, draft of 26 December 2026.** Made by Madars Siksna for [IFC Checker](https://ifcchecker.com).
 
