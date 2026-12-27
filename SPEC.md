@@ -4,10 +4,10 @@
 
 Copyright 2026 Madars Siksna, IFC Checker, under [CC BY 4.0](LICENSE-SPEC). We claim no patents on the format.
 
-An `.ifcc` file holds one whole building project: the models of every discipline, the tests they were checked against, the
-results, the issues and the report. It is an ordinary zip of open formats with one list of contents in JSON.
+An `.ifcc` file holds a federated BIM model with its checks: the IFC models of every discipline, the tests they were checked
+against, the results, the issues and the report. It is an ordinary zip of open formats with one list of contents in JSON.
 
-- One file for the federated project: each model stays its own IFC file, and all of them travel together.
+- One file for the federated IFC model: each model stays its own IFC file, and all of them travel together.
 - Nothing in it needs the program that wrote it. Rename it to `.zip` and every part opens in tools that exist today.
 - The results are written so that a person, a script or an AI can read them without a library.
 

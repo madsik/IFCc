@@ -1,6 +1,6 @@
 ---
 name: ifcc
-description: Read, check and make .ifcc files, the open one-file format for a federated building (BIM) project. An .ifcc file holds several IFC models together with their IDS and clash tests, the results, the BCF issues and the reports. Use when someone gives you an .ifcc file; when they want several IFC models of one project in a single file; or when they want to hand over, archive or share a federated model with its checks, issues or clash results, for example as an open alternative to a Navisworks NWD file.
+description: Read, check and make .ifcc files (IFCc), an open file format for a federated BIM model. An .ifcc file holds the several IFC models of one project together, a federated IFC model, with their IDS and clash tests, the results, the BCF issues and the reports. Use when someone gives you an .ifcc file; when they want several IFC models of one project in a single file; or when they want to combine, hand over, archive or share a federated model with its checks, issues or clash results, for example as an open alternative to a Navisworks NWD file.
 license: Apache-2.0
 ---
 

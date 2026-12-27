@@ -17,8 +17,8 @@ export function readmeOf(contents: IfccContents): string {
   return `${[
     'THIS IS AN .IFCC FILE',
     '',
-    'One building project in one file: its models, what they were checked against, what the checks found, the issues and the report.',
-    'It is an ordinary zip of open formats. No program of ours is needed to read it: rename it to .zip and open it.',
+    'A federated BIM model in one file: the IFC models of every discipline, what they were checked against, what the checks found, the',
+    'issues and the report. It is an ordinary zip of open formats. No program of ours is needed to read it: rename it to .zip and open it.',
     '',
     `Project:  ${oneLine(project.name)}`,
     `Saved:    ${savedAt.slice(0, 16).replace('T', ' ')} UTC with ${oneLine(savedWith.name)}`,

@@ -1,8 +1,12 @@
 # IFCc
 
-One open file, `.ifcc`, for a whole building project: the models of every discipline, the tests they were checked against, what the
-checks found, the issues and the report. It is an ordinary zip of IFC, IDS, BCF and JSON. Rename it to `.zip` and every part opens in
-tools that exist today.
+**The open federated BIM model.** One `.ifcc` file holds the IFC models of every discipline, the tests they were checked against, what
+the checks found, the issues and the report.
+
+- **Simple.** One file, an ordinary zip. Rename it to `.zip` and look inside.
+- **Open.** IFC, IDS, BCF and JSON, each as it is. Any program may read and write it, without ours and without asking us.
+- **Easy for AI.** An AI assistant needs a zip reader and JSON, no IFC library. The Cafeteria's four IFC models are about five million
+  tokens; the list of contents with the numbers of every check is about 1,700.
 
 Made by Madars Siksna for [IFC Checker](https://ifcchecker.com), and open to every other program.
 
@@ -17,6 +21,15 @@ Made by Madars Siksna for [IFC Checker](https://ifcchecker.com), and open to eve
   table. `examples/Cafeteria-without-models.ifcc` is the same project with the models named by their fingerprints only.
 
 It is not a buildingSMART standard and not a new version of IFC: it carries IFC, IDS and BCF as they are.
+
+## What is a federated model?
+
+A federated model is several models that belong together and stay apart: the architect's, the structure's, the ventilation's. Each
+team keeps its own file, and all of them are looked at and checked as one building. Made of IFC files, a federated BIM model is also
+called a federated IFC model.
+
+An IFC file holds one of those models. IFCc holds all of them together, each IFC file byte for byte as it was, with what the federated
+model was checked against and what was found.
 
 ## Read one with nothing but a zip library
 
